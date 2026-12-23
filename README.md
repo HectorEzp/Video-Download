@@ -17,3 +17,9 @@ Se abre en http://127.0.0.1:8000.
 
 No funciona con todos los sitios ni con contenido protegido con DRM.
 Descarga solo contenido propio, libre o con permiso.
+
+## Render
+
+Build: `pip install -r requirements.txt`
+Start: `python app.py`
+Variable de entorno: `CLAVE` (usuario: `admin`).

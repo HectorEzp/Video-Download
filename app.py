@@ -1,15 +1,24 @@
 """BajaVideo: interfaz web local para yt-dlp."""
+import base64
+import hmac
 import html
+import os
 import re
+import shutil
+import tempfile
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urljoin, urlparse
+from urllib.parse import parse_qs, quote, urljoin, urlparse
 from urllib.request import Request, urlopen
 
 import yt_dlp
 
-HOST, PUERTO = "127.0.0.1", 8000
+# En Render existe PORT; en tu computadora no
+EN_LINEA = "PORT" in os.environ
+HOST = "0.0.0.0" if EN_LINEA else "127.0.0.1"
+PUERTO = int(os.environ.get("PORT", 8000))
+CLAVE = os.environ.get("CLAVE", "")
 CARPETA = Path.home() / "Downloads"
 PLANTILLA = Path(__file__).with_name("index.html")
 
@@ -28,9 +37,9 @@ def buscar_medio(pagina):
     raise ValueError("No se encontró ningún video en esa página.")
 
 
-def descargar(url, calidad):
+def descargar(url, calidad, carpeta):
     opciones = {
-        "outtmpl": str(CARPETA / "%(title).80s [%(id)s].%(ext)s"),
+        "outtmpl": str(Path(carpeta) / "%(title).80s [%(id)s].%(ext)s"),
         "noplaylist": True,
         "no_color": True,
         "format": "bestaudio/best" if calidad == "audio" else "bv*+ba/b",
@@ -51,19 +60,49 @@ class App(BaseHTTPRequestHandler):
     def responder(self, mensaje="", estado=""):
         pagina = PLANTILLA.read_text(encoding="utf-8")
         pagina = pagina.replace("__ESTADO__", estado).replace("__MSG__", html.escape(mensaje))
+        if EN_LINEA:
+            # La descarga no recarga la página: no se bloquea el botón
+            pagina = re.sub(r' onsubmit="[^"]*"', "", pagina)
+            pagina = pagina.replace("guárdalo en tu carpeta de Descargas", "descárgalo")
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.end_headers()
         self.wfile.write(pagina.encode())
 
+    def autorizado(self):
+        if not EN_LINEA:
+            return True
+        esperado = "Basic " + base64.b64encode(f"admin:{CLAVE}".encode()).decode()
+        recibido = self.headers.get("Authorization", "")
+        if hmac.compare_digest(recibido.encode(), esperado.encode()):
+            return True
+        self.send_response(401)
+        self.send_header("WWW-Authenticate", 'Basic realm="BajaVideo"')
+        self.end_headers()
+        return False
+
+    def enviar(self, archivo):
+        ruta = Path(archivo)
+        self.send_response(200)
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("Content-Length", str(ruta.stat().st_size))
+        self.send_header("Content-Disposition", f"attachment; filename*=UTF-8''{quote(ruta.name)}")
+        self.end_headers()
+        with ruta.open("rb") as f:
+            shutil.copyfileobj(f, self.wfile)
+
     def do_GET(self):
-        self.responder()
+        if self.autorizado():
+            self.responder()
 
     def do_POST(self):
         # Impide que otras webs abiertas en el navegador usen la app
+        if not self.autorizado():
+            return
         host = self.headers.get("Host")
         origen = self.headers.get("Origin")
-        if host not in (f"{HOST}:{PUERTO}", f"localhost:{PUERTO}") or (
+        local = (f"{HOST}:{PUERTO}", f"localhost:{PUERTO}")
+        if (not EN_LINEA and host not in local) or (
             origen and urlparse(origen).netloc != host
         ):
             return self.send_error(403)
@@ -72,16 +111,22 @@ class App(BaseHTTPRequestHandler):
         url = datos.get("url", [""])[0].strip()
         if urlparse(url).scheme not in ("http", "https"):
             return self.responder("El enlace debe empezar con http o https.", "error")
+        calidad = datos.get("calidad", ["video"])[0]
         try:
-            archivo = descargar(url, datos.get("calidad", ["video"])[0])
-            self.responder(f"Guardado en {archivo}", "ok")
+            if EN_LINEA:
+                with tempfile.TemporaryDirectory() as tmp:
+                    return self.enviar(descargar(url, calidad, tmp))
+            self.responder(f"Guardado en {descargar(url, calidad, CARPETA)}", "ok")
         except Exception as e:
             self.responder(f"No se pudo descargar. {e}", "error")
 
 
 if __name__ == "__main__":
+    if EN_LINEA and not CLAVE:
+        raise SystemExit("Define la variable de entorno CLAVE.")
     direccion = f"http://{HOST}:{PUERTO}"
     print(f"BajaVideo en {direccion} (Ctrl+C para cerrar)")
     servidor = ThreadingHTTPServer((HOST, PUERTO), App)
-    webbrowser.open(direccion)
+    if not EN_LINEA:
+        webbrowser.open(direccion)
     servidor.serve_forever()
