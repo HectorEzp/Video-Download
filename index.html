@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BajaVideo</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;800&display=swap">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;display:grid;place-items:center;padding:1rem;
+    background:#2b1b5a;color:#1d1240;font:17px/1.5 "Bricolage Grotesque",system-ui,sans-serif}
+  main{width:min(100%,36rem);background:#fff;border-radius:20px;overflow:hidden;
+    box-shadow:14px 14px 0 #ff7ac6}
+  header{background:#ffd84d;padding:2rem;
+    border-bottom:14px dashed #1d1240}
+  h1{margin:0;font-size:clamp(2.4rem,10vw,3.8rem);line-height:1}
+  header p{margin:.6rem 0 0}
+  form{padding:1.5rem 2rem;display:grid;gap:.8rem}
+  input,select,button{font:inherit;padding:.9rem 1rem;border:2px solid #1d1240;border-radius:10px;width:100%}
+  button{background:#1d1240;color:#fff;font-weight:800;cursor:pointer}
+  button:hover{background:#4b2fb0}
+  button:disabled{opacity:.6;cursor:wait}
+  :focus-visible{outline:4px solid #ff7ac6;outline-offset:2px}
+  output{display:block;margin:0 2rem 1.5rem;padding:1rem;border-radius:10px;overflow-wrap:anywhere}
+  output.ok{background:#d5f7dd}
+  output.error{background:#ffe0e0}
+  output:not([class="ok"]):not([class="error"]){display:none}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>BajaVideo</h1>
+    <p>Pega un enlace y guárdalo en tu carpeta de Descargas.</p>
+  </header>
+  <form method="post" onsubmit="b.disabled=true;b.textContent='Descargando…'">
+    <input name="url" type="url" required placeholder="https://…" aria-label="Enlace del video">
+    <select name="calidad" aria-label="Formato">
+      <option value="video">Video con audio</option>
+      <option value="audio">Solo audio</option>
+    </select>
+    <button name="b">Descargar</button>
+  </form>
+  <output class="__ESTADO__">__MSG__</output>
+</main>
+</body>
+</html>
